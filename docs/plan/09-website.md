@@ -480,5 +480,5 @@ UPnP is off.
   treatment as W.0. Not blocking; worth knowing before the page implies a link
   that does not exist.
 - **The model half of the events scorer.** Deferred by decision, not by
-  oversight (W3). Revisit when D1 resolves or when Bedrock is turned on —
-  whichever comes first, and F3 confirms neither is blocked by an SCP.
+  oversight (W3). D1 resolved (ADR-0020); taken up 2026-12-02 as a CronJob
+  in the cluster that the site treats as optional — ADR-0023.

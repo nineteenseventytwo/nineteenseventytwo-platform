@@ -1,0 +1,48 @@
+---
+# The judge's allow-list. The tenant baseline (policy/tenants/gigs.yaml)
+# permits DNS and nothing else.
+#
+# ⚠️ The first two rules leave the cluster for VLAN 20, where the nodes and
+# the GPU host share a switch: OPNsense never sees that traffic, so this
+# policy and the host's own firewall are the only controls on it - the same
+# position as composer's identical rule (apps/composer/dev/), and why both
+# name one address and one port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-judge
+  namespace: gigs-dev
+spec:
+  podSelector:
+    matchLabels:
+      app: gigs
+      component: judge
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    # Ollama, through the GPU host's proxy.
+    - to:
+        - ipBlock:
+            cidr: 192.168.20.210/32
+      ports:
+        - {protocol: TCP, port: 11434}
+    # Wake-on-LAN: a magic packet to VLAN 20's broadcast address. UDP 9
+    # (discard) by convention; the NIC matches the payload, not the port.
+    - to:
+        - ipBlock:
+            cidr: 192.168.20.255/32
+      ports:
+        - {protocol: UDP, port: 9}
+    # events.json and verdicts.json from the public site (Cloudflare).
+    # Internet, not internal: the same shape as eightbitsaxlounge chat's
+    # Twitch rule, for the same reason - Cloudflare's addresses are not a
+    # list worth pinning.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - {protocol: TCP, port: 443}

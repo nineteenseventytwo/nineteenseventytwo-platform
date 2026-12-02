@@ -1,0 +1,26 @@
+---
+# A failed judge run nearly always means the GPU PC did not answer - off,
+# asleep and not woken, or booted into Windows - and the fix is a person
+# going to the PC. KubeJobFailed fires too, but says nothing about that; this
+# one says what to do. Both go to the default Slack route.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gig-judge
+  namespace: gigs-dev
+spec:
+  groups:
+    - name: gigs
+      rules:
+        - alert: GigJudgeFailed
+          expr: kube_job_failed{namespace="gigs-dev", job_name=~"gig-judge.*"} > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "Gig judge failed - is the GPU PC up?"
+            description: >-
+              {{ $labels.job_name }} failed. Usually the PC at 192.168.20.210
+              did not answer: wake it or boot it into Linux, then
+              kubectl -n gigs-dev create job --from=cronjob/gig-judge gig-judge-manual.
+              Logs: kubectl -n gigs-dev logs job/{{ $labels.job_name }}.
+              The site keeps working on keyword picks meanwhile.
