@@ -70,10 +70,10 @@ spec:
                 - name: OLLAMA_MODEL
                   value: llama3.1:8b
                 # The PC's wired NIC, which netplan arms for magic packets
-                # (gpu_host 99-gpu-host.yaml.j2). Empty skips the wake: the
+                # (gpu_host 99-gpu-host.yaml.j2); inventory 1972-gpu-1 mac_eth0. Empty skips the wake: the
                 # judge then only works if the PC is already up.
                 - name: WAKE_MAC
-                  value: ""
+                  value: "a8:a1:59:77:91:74"
                 # VLAN 20's directed broadcast. Whether it leaves a pod's
                 # network namespace as an Ethernet broadcast is the open
                 # question dev exists to answer (ADR-0023).
