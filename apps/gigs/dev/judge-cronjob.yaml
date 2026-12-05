@@ -1,0 +1,94 @@
+# The gig judge, dev (ADR-0023). Weekly, an hour after the website's `gigs`
+# workflow publishes events.json (Mondays 06:00 UTC): wake the GPU host, ask
+# it about every listing without a current verdict, log the result.
+#
+# dev writes nothing: the verdicts go to an emptyDir and die with the pod.
+# What this proves is the path - the wake-on-LAN packet reaching the PC from
+# a pod, and inference answering - before gigs-prod is given an AWS role to
+# publish with.
+#
+# Exit 3 is "the GPU host never answered" (PC off, asleep and not woken, or
+# in Windows); judge-prometheusrule.yaml turns any failed run into a Slack
+# message that says so. Re-run by hand once it is up:
+#   kubectl -n gigs-dev create job --from=cronjob/gig-judge gig-judge-manual
+#
+# The image is built and scanned by nineteenseventytwo-web's judge-image.yml,
+# which prints the digest to pin here.
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: gig-judge
+  namespace: gigs-dev
+  annotations:
+    checkov.io/skip1: "CKV_K8S_11=CPU limits come from the namespace LimitRange (ADR-0016)"
+spec:
+  schedule: "0 7 * * 1"
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      # No retries: a retry an hour later would wake the PC again for the
+      # same answer, and the alert already says to go and look.
+      backoffLimit: 0
+      # A first run asks about every listing (~250, a few seconds each warm);
+      # later weeks only the new ones.
+      activeDeadlineSeconds: 3600
+      # Long enough to see the failure on Monday, short enough that the alert
+      # does not outlive the week.
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: gigs
+            component: judge
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: judge
+              image: ghcr.io/nineteenseventytwo/gig-judge@sha256:d4fd6e34e73f41861c0420366ec1068acf2569d3f6a923e4a4e65bfe8226afc0 # 0.1.0, web 4a6de3f
+              args:
+                - --events
+                - https://sev.eightbitsaxlounge.com/events.json
+                - --previous
+                - https://sev.eightbitsaxlounge.com/verdicts.json
+                - --out
+                - /out/verdicts.json
+              env:
+                # The proxy on the GPU host (ansible/roles/gpu_host): it
+                # admits /api/chat, /api/generate and /api/tags only, and only
+                # from the node addresses this pod is masqueraded to.
+                - name: OLLAMA_URL
+                  value: http://192.168.20.210:11434
+                - name: OLLAMA_MODEL
+                  value: llama3.1:8b
+                # The PC's wired NIC, which netplan arms for magic packets
+                # (gpu_host 99-gpu-host.yaml.j2); inventory 1972-gpu-1 mac_eth0. Empty skips the wake: the
+                # judge then only works if the PC is already up.
+                - name: WAKE_MAC
+                  value: "a8:a1:59:77:91:74"
+                # VLAN 20's directed broadcast. Whether it leaves a pod's
+                # network namespace as an Ethernet broadcast is the open
+                # question dev exists to answer (ADR-0023).
+                - name: WAKE_BROADCAST
+                  value: 192.168.20.255
+              resources:
+                requests: {cpu: 20m, memory: 48Mi}
+                limits: {memory: 128Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: out, mountPath: /out}
+          volumes:
+            - name: out
+              emptyDir: {sizeLimit: 16Mi}
