@@ -53,7 +53,7 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: judge
-              image: ghcr.io/nineteenseventytwo/gig-judge@sha256:PENDING-pin-from-judge-image-run
+              image: ghcr.io/nineteenseventytwo/gig-judge@sha256:d4fd6e34e73f41861c0420366ec1068acf2569d3f6a923e4a4e65bfe8226afc0 # 0.1.0, web 4a6de3f
               args:
                 - --events
                 - https://sev.eightbitsaxlounge.com/events.json
