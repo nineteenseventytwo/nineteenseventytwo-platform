@@ -14,6 +14,7 @@
 #
 # The image is built and scanned by nineteenseventytwo-web's judge-image.yml,
 # which prints the digest to pin here.
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
