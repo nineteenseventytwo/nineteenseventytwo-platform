@@ -105,6 +105,50 @@
       when: gpu_host_driver_check.rc != 0
       changed_when: true
 
+    # The kernel, its extra modules and the NVIDIA modules are three package
+    # families that have to move as one, and twice they have not:
+    #  - ~2026-09-24 a kernel update left nothing providing nvidia.ko for the
+    #    new kernel. Ollama's container could not start, and inference was
+    #    down for seven weeks before anyone looked.
+    #  - 2026-12-07 `ubuntu-drivers autoinstall` installed
+    #    linux-modules-nvidia-620-open-generic, whose meta tracks the newest
+    #    kernel (155), while linux-generic was still on 146. apt pulled in the
+    #    155 image and modules but not linux-modules-extra-155 - where r8169
+    #    and iwlwifi live - so the reboot came up with no network at all.
+    # The second failure is the one a converge can prevent: a kernel image
+    # without its linux-modules-extra. So every installed generic kernel gets
+    # its extras, whatever brought the image in. Present, not latest: this
+    # repairs what is installed and upgrades nothing - kernel upgrades stay
+    # with unattended-upgrades, where linux-generic brings the extras itself.
+    - name: List the installed kernels
+      ansible.builtin.find:
+        paths: /boot
+        patterns: "vmlinuz-*-generic"
+      register: gpu_host_kernels
+
+    - name: Install the extra modules for every installed kernel
+      ansible.builtin.apt:
+        name: >-
+          {{ gpu_host_kernels.files | map(attribute='path')
+             | map('regex_replace', '^/boot/vmlinuz-', 'linux-modules-extra-') | list }}
+        state: present
+
+    # GRUB_DEFAULT=0 boots the newest kernel, so that is the one that has to
+    # have both drivers. Fail the converge here, while the host is still up
+    # and reachable, rather than discover it after a reboot with no network.
+    - name: Check the kernel the next boot will use has its network and GPU modules
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          k=$(ls /boot/vmlinuz-*-generic | sed 's|/boot/vmlinuz-||' | sort -V | tail -1);
+          echo "$k";
+          find /lib/modules/$k -name '{{ gpu_host_nic_module }}.ko*' | grep -q . || { echo "no {{ gpu_host_nic_module }} for $k"; exit 1; };
+          find /lib/modules/$k -name 'nvidia.ko*' | grep -q . || { echo "no nvidia for $k"; exit 1; }
+        executable: /bin/bash
+      register: gpu_host_next_kernel
+      changed_when: false
+      check_mode: false
+
     - name: Check whether the driver install needs a reboot
       ansible.builtin.stat:
         path: /var/run/reboot-required
@@ -376,6 +420,14 @@
   ansible.builtin.template:
     src: idle-suspend.sh.j2
     dest: /usr/local/bin/gpu-host-idle-suspend
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the wake stamp
+  ansible.builtin.template:
+    src: gpu-host-wake-stamp.j2
+    dest: /usr/lib/systemd/system-sleep/gpu-host-wake-stamp
     owner: root
     group: root
     mode: "0755"
