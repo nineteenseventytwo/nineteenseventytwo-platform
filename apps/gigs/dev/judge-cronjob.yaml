@@ -54,7 +54,7 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: judge
-              image: ghcr.io/nineteenseventytwo/gig-judge@sha256:d4fd6e34e73f41861c0420366ec1068acf2569d3f6a923e4a4e65bfe8226afc0 # 0.1.0, web 4a6de3f
+              image: ghcr.io/nineteenseventytwo/gig-judge@sha256:6e786f07b4e08702fccd208fb98769b97b33904f91e1f4387b7c91551ee18145 # 0.1.1, web 1e17d1a
               args:
                 - --events
                 - https://sev.eightbitsaxlounge.com/events.json
