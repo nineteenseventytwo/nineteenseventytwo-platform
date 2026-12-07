@@ -1,8 +1,9 @@
 ---
 # A failed judge run means the GPU PC did not answer - off, asleep and not
 # woken, or booted into Windows (exit 3) - or answered without Ollama behind
-# its proxy (exit 4, judge 0.1.1+); either way the fix is a person at the PC. KubeJobFailed fires too, but says nothing about that; this
-# one says what to do. Both go to the default Slack route.
+# its proxy (exit 4, judge 0.1.1+); either way the fix is a person at the
+# PC. KubeJobFailed fires too, but says nothing about that; this one says
+# what to do. Both go to the default Slack route.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
