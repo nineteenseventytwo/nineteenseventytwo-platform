@@ -1,0 +1,10 @@
+#!/bin/sh
+# Managed by ansible/roles/gpu_host. Edits here are overwritten.
+#
+# systemd runs everything in /usr/lib/systemd/system-sleep/ with "pre" before
+# a suspend and "post" after it. On the way back up, record when the host
+# woke, so gpu-host-idle-suspend gives a freshly woken host the full idle
+# window instead of measuring from the last request before it slept.
+case "$1" in
+  post) touch {{ gpu_host_wake_stamp }} ;;
+esac

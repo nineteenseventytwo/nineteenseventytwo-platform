@@ -31,12 +31,25 @@ if [ -s "$LOG" ]; then
   LAST=$(jq -r 'select(.request.uri | test("^/api/(generate|chat)")) | .ts' "$LOG" 2>/dev/null | tail -1 || true)
 fi
 
-# No inference since the log began — which is the normal state of a host that
-# has just booted. Measure from boot instead, so a machine nobody ever used
-# still eventually sleeps, rather than staying awake forever for want of a
-# log line.
-if [ -z "$LAST" ]; then
-  LAST=$(( NOW - $(cut -d. -f1 /proc/uptime) ))
+# Idle is measured from the latest of three things: the last inference, the
+# boot, and the last wake from suspend. Not from the last inference alone -
+# that was the original rule, and it treated a stale log as current. On
+# 2026-12-07 the newest inference in the log was from September (Ollama had
+# been down since), so every boot counted as weeks idle and the host suspended
+# at the first timer tick, 10 minutes in, under whoever had just booted it.
+# Waking is the same case: /proc/uptime counts time asleep, so without the
+# stamp a host woken by hand would be suspended again within 5 minutes.
+# The stamp is written by gpu-host-wake-stamp (system-sleep); /run is tmpfs,
+# so it never outlives a boot.
+AWAKE_SINCE=$(( NOW - $(cut -d. -f1 /proc/uptime) ))
+if [ -e {{ gpu_host_wake_stamp }} ]; then
+  WOKE=$(stat -c %Y {{ gpu_host_wake_stamp }})
+  if [ "$WOKE" -gt "$AWAKE_SINCE" ]; then
+    AWAKE_SINCE=$WOKE
+  fi
+fi
+if [ -z "$LAST" ] || [ "${LAST%.*}" -lt "$AWAKE_SINCE" ]; then
+  LAST=$AWAKE_SINCE
 fi
 
 IDLE=$(( NOW - ${LAST%.*} ))
