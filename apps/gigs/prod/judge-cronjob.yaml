@@ -89,6 +89,11 @@ spec:
                   value: s3://nineteenseventytwo-site-972034964468/verdicts.json
                 - name: AWS_REGION
                   value: eu-west-2
+                # Thin listings are looked up on MusicBrainz and Wikipedia
+                # (web events/src/enrich.mjs). Both ask API clients for a
+                # contact, and Wikimedia rate-limits anonymous ones hard.
+                - name: ENRICH_USER_AGENT
+                  value: "gig-judge/0.3 (sev@eightbitsaxlounge.com)"
               resources:
                 requests: {cpu: 20m, memory: 48Mi}
                 limits: {memory: 128Mi}
