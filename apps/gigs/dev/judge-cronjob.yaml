@@ -25,6 +25,10 @@ metadata:
 spec:
   schedule: "0 7 * * 1"
   timeZone: "Etc/UTC"
+  # gigs-prod runs the weekly job now; two copies would wake the PC twice
+  # and, when it is asleep, fail twice. Dev stays for trying a new image or
+  # prompt by hand: `kubectl create job --from` works on a suspended CronJob.
+  suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 1
