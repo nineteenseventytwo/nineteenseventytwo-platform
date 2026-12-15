@@ -73,6 +73,30 @@ PC happens to be up.
 - **The taste profile is public**, in `events.json`, like the watchlist it
   comes from. Nothing in it is private.
 
+## Update 2026-12-15: gigs-prod, and what dev showed
+
+- **Wake-on-LAN from a pod does not work.** With the PC properly suspended,
+  the judge's packet to 192.168.20.255 from a gigs-dev pod did not wake it
+  (2026-12-07); the same packet from OPNsense did. A `hostNetwork` test was
+  refused by Pod Security, as it should be. The chosen fallback is
+  OPNsense's Wake-on-LAN API, to be added; until then the weekly run works
+  only when the PC is already awake.
+- **The first failures were not wake-on-LAN at all.** The NVIDIA module had
+  been missing for the running kernel since about 2026-09-24, so Ollama had
+  not run for seven weeks; the proxy answered 502. The judge now exits 4
+  ("Ollama down") for that, separately from 3 ("unreachable"), and the
+  gpu_host role refuses a next-boot kernel without its NIC and NVIDIA
+  modules (#294).
+- **gigs-prod uploads with IRSA, and the judge does the upload itself.**
+  The role (`cluster/cluster-gig-judge`) can `s3:PutObject` exactly
+  `verdicts.json`. The judge exchanges the pod's projected token with STS
+  and signs one PutObject (web repo `events/src/s3put.mjs`, `node:crypto`
+  only) rather than running the `amazon/aws-cli` image, whose newest
+  pinnable release carried 39 fixable HIGH findings for one HTTP request.
+  `Cache-Control: max-age=300` stands in for the invalidation it cannot do.
+- **gigs-dev's schedule is suspended**: prod runs weekly, dev is for trying
+  a new image or prompt by hand.
+
 ## Alternatives considered
 
 - **Self-hosted GitHub runner on VLAN 20.** Rejected: a public repo with a

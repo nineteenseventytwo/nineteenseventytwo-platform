@@ -305,6 +305,7 @@ data:
     C-0270 falco/Deployment/falco-falcosidekick
     C-0270 findings/Deployment/findings-exporter
     C-0270 gigs-dev/CronJob/gig-judge
+    C-0270 gigs-prod/CronJob/gig-judge
     C-0270 kube-system/DaemonSet/cilium
     C-0270 kube-system/DaemonSet/cilium-envoy
     C-0270 kube-system/Deployment/cilium-operator

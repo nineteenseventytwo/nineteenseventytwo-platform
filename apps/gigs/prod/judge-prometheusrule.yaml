@@ -1,0 +1,31 @@
+---
+# A failed judge run means the GPU PC did not answer - off, asleep and not
+# woken, or booted into Windows (exit 3) - or answered without Ollama behind
+# its proxy (exit 4, judge 0.1.1+); either way the fix is a person at the
+# PC. KubeJobFailed fires too, but says nothing about that; this one says
+# what to do. Both go to the default Slack route.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gig-judge
+  namespace: gigs-prod
+spec:
+  groups:
+    - name: gigs
+      rules:
+        - alert: GigJudgeFailed
+          expr: kube_job_failed{namespace="gigs-prod", job_name=~"gig-judge.*"} > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "Gig judge failed - is the GPU PC up?"
+            description: >-
+              {{ $labels.job_name }} failed. The log says which: "GPU host
+              unreachable" (exit 3) - the PC at 192.168.20.210 is off, asleep
+              and not woken, or in Windows: wake it or boot it into Linux.
+              "Ollama down" (exit 4) - the PC is up but Ollama is not: on the
+              PC check docker ps -a and nvidia-smi. Then
+              kubectl -n gigs-prod create job --from=cronjob/gig-judge gig-judge-manual.
+              Logs: kubectl -n gigs-prod logs job/{{ $labels.job_name }}.
+              Nothing was uploaded: the page keeps last week's verdicts, and
+              new listings show on keyword picks until a run succeeds.

@@ -39,7 +39,7 @@ webhooks:
       matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: In
-          values: ["argocd", "vault", "longhorn-system", "security", "findings"]
+          values: ["argocd", "vault", "longhorn-system", "security", "findings", "gigs-prod"]
     # Longhorn instance-managers are left to the Fail entry below. The two
     # selectors must not overlap, or a matching pod is mutated twice.
     objectSelector:
