@@ -122,8 +122,47 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/kube"
 
-  scan:
+  # The scan matrix: every deployed image, plus one entry per category that
+  # still has open alerts but is no longer deployed. Those get an empty
+  # upload, which closes their alerts. GitHub matches a category to the job
+  # that uploaded it, so the closing has to happen in `scan` too.
+  targets:
     needs: enumerate
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      security-events: read
+    outputs:
+      matrix: ${{ steps.build.outputs.matrix }}
+      closed: ${{ steps.build.outputs.closed }}
+    steps:
+      - name: Deployed images, then stale categories to close
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGES: ${{ needs.enumerate.outputs.images }}
+        run: |
+          set -euo pipefail
+          # Same transform as the category the scan step used to compute:
+          # repository only, tag and digest stripped, unsafe characters to _.
+          # The echo's newline becomes a trailing _, which every existing
+          # category carries, so it stays.
+          category() { echo "$1" | sed -E 's/@sha256:[a-f0-9]+//; s/:[^:/]+$//' | tr -c 'A-Za-z0-9._-' '_'; }
+          live=$(jq -r '.[]' <<<"$IMAGES" | while read -r img; do
+            printf '%s\t%s\n' "$img" "$(category "$img")"; done)
+          # Never close everything because the inventory came back short.
+          [ "$(grep -c . <<<"$live")" -ge 20 ] || { echo "only $(grep -c . <<<"$live") images listed" >&2; exit 1; }
+          open=$(gh api --paginate "repos/${{ github.repository }}/code-scanning/alerts?state=open&tool_name=Trivy&per_page=100" \
+            --jq '.[].most_recent_instance | select(.analysis_key == ".github/workflows/image-vuln-scan.yml:scan") | .category' | sort -u)
+          stale=$(comm -23 <(echo "$open") <(cut -f2 <<<"$live" | sort -u) | grep . || true)
+          echo "closing: ${stale:-none}"
+          matrix=$(jq -n -c --arg live "$live" --arg stale "$stale" '
+            [$live | split("\n")[] | select(length > 0) | split("\t") | {image: .[0], category: .[1]}]
+            + [$stale | split("\n")[] | select(length > 0) | {image: "", category: .}]')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "closed=$(grep -c . <<<"$stale" || true)" >> "$GITHUB_OUTPUT"
+
+  scan:
+    needs: targets
     # Hosted, not self-hosted: trivy image pulls from each image's own
     # public registry directly, the same as `docker pull` would - it never
     # needs a path into VLAN 20, only the internet _build-image.yml's own
@@ -135,29 +174,34 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ${{ fromJson(needs.enumerate.outputs.images) }}
+        include: ${{ fromJson(needs.targets.outputs.matrix) }}
     steps:
+      # The category (repository only, built in `targets`) keeps each image's
+      # alerts under one analysis across version bumps, so GitHub closes what
+      # stops appearing. A full ref per category orphaned 646 alerts once.
       - name: Sanitise the image ref into a filesystem-safe name
         id: name
+        env:
+          IMAGE: ${{ matrix.image }}
+          CATEGORY: ${{ matrix.category }}
         run: |
-          safe=$(echo "${{ matrix.image }}" | tr -c 'A-Za-z0-9._-' '_')
-          echo "safe=$safe" >> "$GITHUB_OUTPUT"
-          # Category is the repository only - tag and/or @sha256 digest
-          # stripped - not the full sanitised ref above. Confirmed live
-          # (2026-09-02): using the full ref (including version) as the
-          # category meant every chart bump orphaned its old findings under
-          # a category nothing would ever scan again instead of closing
-          # them - 646 stale alerts had accumulated across 11 dead
-          # categories by the time this was caught, roughly a fifth of
-          # everything "open" in the Security tab. A stable per-repository
-          # category is what lets GitHub treat successive scans as the same
-          # analysis over time and auto-resolve findings that stop
-          # appearing, the same way it already does for _build-image.yml's
-          # own two images.
-          repo=$(echo "${{ matrix.image }}" | sed -E 's/@sha256:[a-f0-9]+//' | sed -E 's/:[^:/]+$//')
-          echo "category=$(echo "$repo" | tr -c 'A-Za-z0-9._-' '_')" >> "$GITHUB_OUTPUT"
+          if [ -n "$IMAGE" ]; then
+            echo "safe=$(echo "$IMAGE" | tr -c 'A-Za-z0-9._-' '_')" >> "$GITHUB_OUTPUT"
+          else
+            echo "safe=closed-$CATEGORY" >> "$GITHUB_OUTPUT"
+          fi
+
+      # No longer deployed: an empty Trivy run under the same category closes
+      # every alert still open in it.
+      - name: Empty results for a category no longer deployed
+        if: matrix.image == ''
+        run: |
+          jq -n '{version: "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            runs: [{tool: {driver: {name: "Trivy", informationUri: "https://github.com/aquasecurity/trivy", rules: []}}, results: []}]}' \
+            > "${{ steps.name.outputs.safe }}.sarif"
 
       - name: Trivy scan
+        if: matrix.image != ''
         uses: aquasecurity/trivy-action@v0.36.0
         # Scan the architecture the cluster actually runs. Trivy resolves a
         # multi-arch index through go-containerregistry, whose default
@@ -182,6 +226,9 @@ jobs:
           format: sarif
           output: "${{ steps.name.outputs.safe }}.sarif"
           severity: HIGH,CRITICAL
+          # Without this the action ignores `severity` for SARIF and uploads
+          # every MEDIUM and LOW too: thousands of alerts nobody acts on.
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           exit-code: "0" # report every image, don't let one stop the rest
 
@@ -194,45 +241,42 @@ jobs:
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: "${{ steps.name.outputs.safe }}.sarif"
-          category: ${{ steps.name.outputs.category }}
+          category: ${{ matrix.category }}
 
       - uses: actions/upload-artifact@v7
+        if: matrix.image != ''
         with:
           name: sarif-${{ steps.name.outputs.safe }}
           path: "${{ steps.name.outputs.safe }}.sarif"
           retention-days: 7
 
   report:
-    needs: scan
+    needs: [targets, scan]
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           pattern: sarif-*
           path: sarif
           merge-multiple: true
 
-      # A count in Slack, not the findings themselves - the Security tab is
-      # the actual detail view. The point of this message is "something
-      # changed, go look", not a second place to read CVE descriptions.
+      # Headline only: what to fix now, what waits on upstream, in unique
+      # CVEs per deployed image. The Security tab is the detail view.
       - name: Summarise and notify Slack
+        env:
+          CLOSED: ${{ needs.targets.outputs.closed }}
+          LINK: ${{ github.server_url }}/${{ github.repository }}/security/code-scanning?query=is%3Aopen+tool%3ATrivy
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
           set -euo pipefail
-          total=0
-          count=0
-          for f in sarif/*.sarif; do
-            n=$(jq '[.runs[].results[]] | length' "$f")
-            total=$((total + n))
-            count=$((count + 1))
-          done
-          link="https://github.com/${{ github.repository }}/security/code-scanning"
-          if [ "$total" -gt 0 ]; then
-            text="Weekly image vulnerability scan: ${total} HIGH/CRITICAL, fixed-available findings across ${count} images. Detail: ${link}"
-          else
-            text="Weekly image vulnerability scan: clean. Zero HIGH/CRITICAL, fixed-available findings across ${count} images."
-          fi
+          count=$(find sarif -name '*.sarif' | wc -l | tr -d ' ')
+          text="Weekly image scan, ${count} deployed images (HIGH/CRITICAL with a fix):"$'\n'"$(bash ops/vuln-summary.sh sarif)"
+          [ "${CLOSED:-0}" -gt 0 ] && text+=$'\n'"Closed the alerts of ${CLOSED} images no longer deployed."
+          text+=$'\n'"Detail: ${LINK}"
+          echo "$text"
           curl -sf -X POST -H 'Content-Type: application/json' \
-            -d "$(jq -n --arg text "$text" '{text: $text}')" \
-            "${{ secrets.SLACK_WEBHOOK_URL }}"
+            -d "$(jq -n --arg text "$text" '{text: $text}')" "$SLACK_WEBHOOK_URL"

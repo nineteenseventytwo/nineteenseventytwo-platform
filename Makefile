@@ -492,8 +492,12 @@ argocd-sync-wait: ## Nudge Argo CD and block until the platform app is Synced/He
 # was meant to fix, and image-vuln-scan.yml's own category (not this list)
 # is what actually needed fixing for that noise - see its own commit.
 .PHONY: list-running-images
-list-running-images: ## Print every unique container image reference running in the cluster, one per line
-	@$(KUBECTL) get pods -A -o jsonpath='{range .items[*].spec.containers[*]}{.image}{"\n"}{end}' | sort -u
+# Running pods, plus the images of CronJobs that aren't suspended: a weekly
+# job (gig-judge) is deployed even when nothing is running at scan time.
+list-running-images: ## Print every unique deployed container image reference (running pods and active CronJobs), one per line
+	@{ $(KUBECTL) get pods -A -o jsonpath='{range .items[*].spec.containers[*]}{.image}{"\n"}{end}'; \
+	   $(KUBECTL) get cronjobs -A -o jsonpath='{range .items[?(@.spec.suspend!=true)].spec.jobTemplate.spec.template.spec.containers[*]}{.image}{"\n"}{end}'; \
+	 } | sort -u
 
 # Runs on the workstation, not through the ansible-runner image: it needs an
 # `aws sso login` session from ~/.aws, and mounting that into a container to

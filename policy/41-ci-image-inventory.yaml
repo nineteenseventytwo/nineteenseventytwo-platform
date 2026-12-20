@@ -41,6 +41,10 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list"]
+  # A CronJob's image is deployed even between runs (Makefile list-running-images).
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
