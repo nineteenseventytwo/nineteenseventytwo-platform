@@ -1,0 +1,58 @@
+---
+# OPNsense's web GUI certificate - the public half only. The judge trusts
+# exactly this certificate when it calls the Wake-on-LAN API, and nothing
+# else (web repo events/src/opnsense.mjs). It is self-signed for
+# OPNsense.internal, which the pod does not dial, so only the hostname check
+# is skipped: this certificate is the firewall's identity.
+#
+# Expires 2027-08-29. When OPNsense renews or replaces its web cert, replace
+# this one too, or the wake fails with a certificate error (the run then
+# only works if the PC is already awake, and GigJudgeFailed says so).
+#   SHA-256 A4:C2:1F:16:05:EB:59:8D:35:D7:99:F8:38:0A:69:67:45:F6:C7:98:89:7A:3E:F9:61:1E:90:54:B8:4E:9E:FA
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opnsense-web-ca
+  namespace: gigs-prod
+data:
+  ca.pem: |
+    -----BEGIN CERTIFICATE-----
+    MIIHEjCCBPqgAwIBAgIUUkXgeAklo9oRJNqZ/9bGUeZtyQMwDQYJKoZIhvcNAQEL
+    BQAwgYYxGjAYBgNVBAMMEU9QTnNlbnNlLmludGVybmFsMQswCQYDVQQGEwJOTDEV
+    MBMGA1UECAwMWnVpZC1Ib2xsYW5kMRUwEwYDVQQHDAxNaWRkZWxoYXJuaXMxLTAr
+    BgNVBAoMJE9QTnNlbnNlIHNlbGYtc2lnbmVkIHdlYiBjZXJ0aWZpY2F0ZTAeFw0y
+    NjA3MjgwOTQ3MjlaFw0yNzA4MjkwOTQ3MjlaMIGGMRowGAYDVQQDDBFPUE5zZW5z
+    ZS5pbnRlcm5hbDELMAkGA1UEBhMCTkwxFTATBgNVBAgMDFp1aWQtSG9sbGFuZDEV
+    MBMGA1UEBwwMTWlkZGVsaGFybmlzMS0wKwYDVQQKDCRPUE5zZW5zZSBzZWxmLXNp
+    Z25lZCB3ZWIgY2VydGlmaWNhdGUwggIiMA0GCSqGSIb3DQEBAQUAA4ICDwAwggIK
+    AoICAQDQSW1lF9U9rbf5rD5dAttQ9VUz0DQ6dcxpUfGcgaZbNRB0J1BwrYC+QlLG
+    LoB/JIjpsG7iEG0WO8jl1toGGXU/YQbo2Ak/ZyFcAY2Xt/B311aGAJ7V0aoY4acY
+    eE0DJBiwJVl0bAT2q0YOwb35yVudmy1HDwiUfa2yuNiNcUwmydHdx9cxUCQGUyQJ
+    XdXo04mS8WU6B+OJub4CMaDBH0H9Fu3BzLJZMSuX8c52s9zBqSxjAXEDjsxeZNlH
+    OQiPsYlgoBdiU+HpaGbYX5Nt9oFVkQD0n3ejcVZsh1EVkc0QPvr2wAeBcAmBzwpJ
+    aTY8vTpS3DLAQHaf5gKQUZF6Cvv9c/4lgWhf0oY26gb87ttGVshpKyxjcnxO51yV
+    IX2PFm+l4JTsVPyIFnVUfAKVLdzPLrdadZ4nGPkdDfFZu+0hClzIH8MDOEJGrNdd
+    InFMv5cOlHghJZqqAtH577IYJZGdYfFyrdG3YF2kLDawqOHp/2B5JFCdZJOFcp3z
+    UKg5nOWEuCc2AJPXiQGq1i3JoRoWXzqA5Yc4s3VJUlThwoufXIA3fRAs2nr+5C8v
+    GFG5FnX1SbcMzrU9rw7Kv5ViRFU3IaWdRXKmCWL77FhoYFOE4/d5sc32cJcL5eGF
+    J31Ka6BPkyfEhTwqclX18z2ioGdEBg0IEhkCKimstPkxZR692wIDAQABo4IBdDCC
+    AXAwCQYDVR0TBAIwADARBglghkgBhvhCAQEEBAMCBkAwNAYJYIZIAYb4QgENBCcW
+    JU9QTnNlbnNlIEdlbmVyYXRlZCBTZXJ2ZXIgQ2VydGlmaWNhdGUwHQYDVR0OBBYE
+    FHF9vOpeu77yCXhyyN1Xszs7jjzXMIGwBgNVHSMEgagwgaWhgYykgYkwgYYxGjAY
+    BgNVBAMMEU9QTnNlbnNlLmludGVybmFsMQswCQYDVQQGEwJOTDEVMBMGA1UECAwM
+    WnVpZC1Ib2xsYW5kMRUwEwYDVQQHDAxNaWRkZWxoYXJuaXMxLTArBgNVBAoMJE9Q
+    TnNlbnNlIHNlbGYtc2lnbmVkIHdlYiBjZXJ0aWZpY2F0ZYIUUkXgeAklo9oRJNqZ
+    /9bGUeZtyQMwHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFCAICMAsGA1UdDwQE
+    AwIFoDAcBgNVHREEFTATghFPUE5zZW5zZS5pbnRlcm5hbDANBgkqhkiG9w0BAQsF
+    AAOCAgEAKLbLcvWlD/ku02n3I9t5RmHodpcYYq4BMEkIqH0B+OxVe7biedK362d8
+    I/oKwelne4WuecQIq9+s2TLNOiJHbZt0IUM1di0cl6Mrxmup6d7I76kbC/m0Umxc
+    p8uoJbOXO7VnElRTRbocjlTsp3z7M2EyW6F4Fk0i+LJNOCALpDm79ib1uAdHOenR
+    fhl8Dy1c0Zz6A+MeJ5jJjKos+5X1YRbDnyfScc0BBwCvPPrAKE6rwSCb3roEat1G
+    6jYRc1hPfUb8KXLKvRFO3W94V6ivbkXS+qrODxG3Gaw2C2GJR+cJLuZc7oBFk8fM
+    zoX0q08/KDEjtCXNYc2bSlpd80m6qd++d7TkTEBJArl1z/gr80+GfKUsWCDK1e7a
+    82W3+KoAbnrIGEPZWsjKGutY+RjSgS3zbhStOkMO02Vl5p+nXfu1RBIPBwcT6vhd
+    xdoLzb8YrOSk+aQtsKU+KGWsg7aURhH/y6W+ZotDJySpSVlAKfLCbYrAYKmKLuJU
+    PFek3Nabk4E4jp6Z557rUxobkh+jt8+Nw+PVH8UJsz0OuLCnPQx+ZuTnDoIqePIZ
+    zp+bqN/jqIHUhAi3eisDxqLbEfdrGQJ0/XxaswyK0nL/kMk6OgjggY2yWb3eJSFf
+    5MPQHVHhsmugwjvdVIerL9AB9ySDeCXI+YBGw2HxcOmUpeUYAys=
+    -----END CERTIFICATE-----

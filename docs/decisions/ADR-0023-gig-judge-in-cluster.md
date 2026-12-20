@@ -97,6 +97,29 @@ PC happens to be up.
 - **gigs-dev's schedule is suspended**: prod runs weekly, dev is for trying
   a new image or prompt by hand.
 
+## Update 2026-12-20: the wake goes through OPNsense
+
+The fallback chosen above, built. Before calling Ollama, the judge asks
+OPNsense to send the magic packet: `POST /api/wol/wol/set` with
+`{"wake": {"interface": "opt1", "mac": ...}}`.
+
+- **The key can only wake.** It belongs to OPNsense user `pc-wol`, whose only
+  privilege is "Services: Wake on LAN", and lives in Vault at
+  `kv/tenants/gigs/opnsense-wol`. It reaches gigs-prod as an ExternalSecret.
+  The user is deliberately general: other jobs that need the GPU host can
+  share it.
+- **The firewall admits it narrowly.** A rule on VLAN 20 passes TCP 443 to
+  This Firewall from the three node addresses only, and the judge's
+  NetworkPolicy allows 443 to 192.168.20.1 and nothing else there. The UDP
+  broadcast rule is gone from prod.
+- **TLS is pinned to OPNsense's own certificate.** The web certificate is
+  self-signed for `OPNsense.internal`. The judge trusts exactly that
+  certificate (ConfigMap `opnsense-web-ca`) and skips only the hostname check.
+  It expires 2027-08-29, and replacing it in OPNsense means replacing the
+  ConfigMap.
+- **A failed wake is not fatal.** It is logged, and the judge still waits for
+  Ollama, so a PC that is already awake still gets judged.
+
 ## Alternatives considered
 
 - **Self-hosted GitHub runner on VLAN 20.** Rejected: a public repo with a
