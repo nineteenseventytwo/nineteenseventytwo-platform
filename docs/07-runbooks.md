@@ -10,10 +10,21 @@ future work on scheduled reboots or planned cluster downtime.
 
 ## Applying node updates
 
-**When:** `NodeRebootRequired`, `NodeUpdatesPending` or
-`NodeSecurityUpdatesPending` fires in Slack. The metrics come from the
-`node-apt-metrics` timer (`ansible/roles/common`), which runs hourly, so an
-alert clears within an hour of the fix.
+**Automated:** [`node-updates`](../.github/workflows/node-updates.yml) runs
+this procedure every Sunday at 04:00 UTC
+([ADR-0024](decisions/ADR-0024-weekly-node-updates.md)), via
+`make node-updates` ([`ops/node-updates.sh`](../ops/node-updates.sh)). It
+reports to Slack. If it fails, it leaves Ready nodes uncordoned, and it
+restores the shed workloads only when every node is Ready. Otherwise finish
+by hand from the step that failed, then run `make maintenance-off`. Dispatching
+it by hand defaults to `check_only`: it signs, connects and simulates apt on
+every node, and touches nothing else.
+
+**By hand, when:** an update can't wait for Sunday, or the scheduled round
+failed. The alerts `NodeRebootRequired`, `NodeUpdatesPending` and
+`NodeSecurityUpdatesPending` come from the `node-apt-metrics` timer
+(`ansible/roles/common`), which runs hourly, so an alert clears within an hour
+of the fix.
 
 `unattended-upgrades` already installs security updates every day and never
 reboots. Routine updates and reboots are this procedure. Do it **one node at a

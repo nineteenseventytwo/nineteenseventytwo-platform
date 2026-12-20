@@ -29,6 +29,7 @@ inconvenient.
 | [0021](ADR-0021-private-hostnames-tunnel-only.md) | Private hostnames reach their Service through the tunnel only, not the Gateway | Accepted |
 | [0022](ADR-0022-two-week-version-rule.md) | Pin versions at least two weeks old; security fixes are the stated exception | Accepted |
 | [0023](ADR-0023-gig-judge-in-cluster.md) | The gig judge runs in the cluster; the site never waits on it | Accepted |
+| [0024](ADR-0024-weekly-node-updates.md) | Nodes update and reboot every Sunday at 04:00 UTC, from CI, unattended | Accepted |
 
 ## Template
 

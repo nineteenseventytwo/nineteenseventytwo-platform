@@ -305,13 +305,35 @@ verify-limitrange: ## Assert every namespace has a LimitRange or is on the docum
 	tests/verify-limitrange.sh
 
 # Node reboots only - see "Applying node updates" in docs/07-runbooks.md.
+# The ops scripts use the host's kubectl on a workstation, and the
+# ansible-runner image's in CI: the self-hosted runner image has no kubectl.
+OPS_KUBE = $(if $(GITHUB_ACTIONS),$(CONTAINER_RUN_KUBE),KUBECONFIG=$(abspath $(KUBECONFIG))) bash
+
 .PHONY: maintenance-on maintenance-off maintenance-check
 maintenance-on: ## Shed non-essential workloads (Argo CD paused) before node reboots
-	KUBECONFIG=$(abspath $(KUBECONFIG)) bash ops/node-maintenance.sh on
+	$(OPS_KUBE) ops/node-maintenance.sh on
 maintenance-off: ## Restore what maintenance-on shed, Argo CD last
-	KUBECONFIG=$(abspath $(KUBECONFIG)) bash ops/node-maintenance.sh off
+	$(OPS_KUBE) ops/node-maintenance.sh off
 maintenance-check: ## Every attached Longhorn volume healthy? (detached is fine)
-	KUBECONFIG=$(abspath $(KUBECONFIG)) bash ops/node-maintenance.sh check
+	$(OPS_KUBE) ops/node-maintenance.sh check
+
+# The scheduled version of the same procedure (.github/workflows/node-updates.yml).
+# node-updates signs with sign-ci.sh, so it runs from CI; on a workstation,
+# SIGN="make sign-ws" with VAULT_TOKEN exported does the same.
+.PHONY: node-updates node-updates-check node-updates-step node-update node-static-pods
+node-updates: ## Update and reboot every node in turn, workers first (the weekly round)
+	bash ops/node-updates.sh round
+node-updates-check: ## The weekly round's plumbing only: sign, SSH, apt in check mode
+	bash ops/node-updates.sh check-round
+# @: `order` is read by ops/node-updates.sh, so make must not echo the command.
+node-updates-step: # One kubectl step of the round. Usage: STEP=drain NODE=1972-worker-1
+	@$(OPS_KUBE) ops/node-updates.sh $(STEP) $(NODE)
+node-update: ## apt upgrade and reboot ONE node. Usage: make node-update NODE=1972-worker-1 (drain it first)
+	@test -n "$(NODE)" || { echo "NODE is required, e.g. NODE=1972-worker-1"; exit 1; }
+	$(PLAYBOOK) ansible/playbooks/50-node-update.yml --limit $(NODE) $(CHECK_ARGS)
+node-static-pods: ## Recreate a control plane's stuck static pods. Usage: make node-static-pods NODE=1972-master-1
+	@test -n "$(NODE)" || { echo "NODE is required, e.g. NODE=1972-master-1"; exit 1; }
+	$(PLAYBOOK) ansible/playbooks/50-node-update.yml --limit $(NODE) --tags static-pods
 
 # Plain kubectl on the host, not $(KUBECTL) — port-forward binds a socket
 # your browser needs to reach directly. Routed through the containerized
