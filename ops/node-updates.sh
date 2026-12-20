@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The weekly update round: "Applying node updates" in docs/07-runbooks.md,
-# run by .github/workflows/node-updates.yml every Sunday at 04:00 UK time.
+# run by .github/workflows/node-updates.yml every Sunday at 04:00 UTC.
 #
 #   ops/node-updates.sh round         # the whole round (make node-updates)
 #   ops/node-updates.sh check-round   # sign, SSH and apt in check mode only

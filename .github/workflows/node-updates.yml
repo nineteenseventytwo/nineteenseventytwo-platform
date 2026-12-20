@@ -6,13 +6,11 @@ name: node-updates
 # and waited for, then restore. ADR-0024 has the why; ops/node-updates.sh
 # has the steps.
 #
-# Sunday 04:00 Europe/London. GitHub's cron is UTC only, so both offsets are
-# scheduled and the `when` job keeps the one that is 04:00 in London today.
+# Sunday 04:00 UTC: 04:00 in the UK in winter, 05:00 in summer.
 # checkov:skip=CKV_GHA_7: check_only toggles a fixed, committed script, not what runs or from where. The real boundary is `environment: lab` below.
 on:
   schedule:
-    - cron: "0 3 * * 0" # 04:00 BST
-    - cron: "0 4 * * 0" # 04:00 GMT
+    - cron: "0 4 * * 0"
   workflow_dispatch:
     inputs:
       check_only:
@@ -29,28 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  when:
-    runs-on: ubuntu-24.04-arm
-    outputs:
-      run: ${{ steps.london.outputs.run }}
-    steps:
-      - name: Is it 04:00 in London?
-        id: london
-        env:
-          EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
-        run: |
-          offset=$(TZ=Europe/London date +%z)
-          case "$EVENT/$SCHEDULE/$offset" in
-            workflow_dispatch/*|"schedule/0 3 * * 0/+0100"|"schedule/0 4 * * 0/+0000") run=true ;;
-            *) run=false ;;
-          esac
-          echo "London is UTC$offset; run=$run"
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-
   round:
-    needs: when
-    if: needs.when.outputs.run == 'true'
     runs-on: [self-hosted, linux, arm64, lab-network]
     environment: lab
     timeout-minutes: 240

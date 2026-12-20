@@ -1,4 +1,4 @@
-# ADR-0024: Nodes update and reboot every Sunday at 04:00 UK time, from CI, unattended
+# ADR-0024: Nodes update and reboot every Sunday at 04:00 UTC, from CI, unattended
 
 **Status:** Accepted
 **Date:** 2026-12-20
@@ -15,7 +15,7 @@ nodes had been waiting on a reboot, with 14-16 packages pending each.
 ## Decision
 
 **`.github/workflows/node-updates.yml` runs the runbook every Sunday at
-04:00 Europe/London**, on the console-1 self-hosted runner. It reboots
+04:00 UTC**, on the console-1 self-hosted runner. It reboots
 every node every week, whether or not a reboot is required.
 
 - **On console-1, not in the cluster.** The job must outlive the nodes it
@@ -28,8 +28,8 @@ every node every week, whether or not a reboot is required.
   that is Ready goes back into service. The shed workloads return only if
   every node is Ready; otherwise they stay at 0 for a person, and Slack
   says so.
-- **04:00 London, both offsets scheduled.** GitHub cron is UTC only. The
-  `when` job keeps the one that is 04:00 in London on the day.
+- **04:00 UTC, all year.** GitHub cron is UTC only, so this is 05:00 in
+  the UK in summer. An hour either way doesn't matter at that time of night.
 - **Every week, unconditionally.** A weekly reboot keeps the recovery paths
   in use (Longhorn, pod-identity, Vault auto-unseal). Otherwise they get
   exercised only by power cuts.

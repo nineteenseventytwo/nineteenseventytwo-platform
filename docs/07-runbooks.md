@@ -11,7 +11,7 @@ future work on scheduled reboots or planned cluster downtime.
 ## Applying node updates
 
 **Automated:** [`node-updates`](../.github/workflows/node-updates.yml) runs
-this procedure every Sunday at 04:00 UK time
+this procedure every Sunday at 04:00 UTC
 ([ADR-0024](decisions/ADR-0024-weekly-node-updates.md)), via
 `make node-updates` ([`ops/node-updates.sh`](../ops/node-updates.sh)). It
 reports to Slack. If it fails, it leaves Ready nodes uncordoned, and it
