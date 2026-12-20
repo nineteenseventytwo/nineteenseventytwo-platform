@@ -1,7 +1,7 @@
 # findings-exporter - see README.md. A static Go binary on distroless: no shell, no package
 # manager, nothing for the weekly scan to find except the binary and the CA
 # bundle. Both stages pinned by digest, like every image here.
-FROM golang:1.27.3-alpine@sha256:b8c9b82affbbb82a020bbcf998dad2ba9516944ac7e883524642a481a9505e9c AS build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY . .
 RUN go vet ./... && go test ./... \
