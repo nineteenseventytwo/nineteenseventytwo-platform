@@ -59,7 +59,7 @@ spec:
           # come from the LimitRange.
           resources:
             requests: {memory: 32Mi}
-          image: ghcr.io/nineteenseventytwo/eightbitsaxlounge-data@sha256:687c40a8b1ff6b984f3688414885acb5623dce7b10b48a45b5893572422909b9
+          image: ghcr.io/nineteenseventytwo/eightbitsaxlounge-data@sha256:7395c9cd78e8d71d49e8a83fb5c02936f71e8e970d78723d543ff26d4f6fc726
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

@@ -89,7 +89,7 @@ spec:
       # ../README.md#db-and-state-run-with-a-read-only-root
       initContainers:
         - name: seed-etc
-          image: ghcr.io/nineteenseventytwo/eightbitsaxlounge-db@sha256:13f3fdcc08805a9c49dfa959f2c078a43903b4154b4956e214ce0d17abdc02e2
+          image: ghcr.io/nineteenseventytwo/eightbitsaxlounge-db@sha256:a89351e62b6eb8813f76436efe1e02ed2b8baaa3c1732dfcac689aef713fa1c6
           imagePullPolicy: IfNotPresent
           # cp -R, not -a; and a random Erlang cookie in vm.args, or the VM
           # tries to write $HOME/.erlang.cookie on the read-only root (see README).
@@ -117,7 +117,7 @@ spec:
           # 2.0.8, pinned by digest (CKV_K8S_43) rather than tag — belt and
           # braces given the tag is already immutable in this repo's
           # release model (skip8 above).
-          image: ghcr.io/nineteenseventytwo/eightbitsaxlounge-db@sha256:13f3fdcc08805a9c49dfa959f2c078a43903b4154b4956e214ce0d17abdc02e2
+          image: ghcr.io/nineteenseventytwo/eightbitsaxlounge-db@sha256:a89351e62b6eb8813f76436efe1e02ed2b8baaa3c1732dfcac689aef713fa1c6
           imagePullPolicy: IfNotPresent
           # PSS `restricted` (prod enforces it; dev only warns, but the
           # image already runs non-root so there is no reason for the two

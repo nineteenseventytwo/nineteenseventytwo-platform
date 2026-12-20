@@ -60,7 +60,7 @@ spec:
         runAsGroup: 1000
       containers:
         - name: overlay
-          image: ghcr.io/nineteenseventytwo/eightbitsaxlounge-overlay@sha256:6758c3c2457bcfbeb2235644eb87def7c6835b18a82864ab0ece92cfa1286d90
+          image: ghcr.io/nineteenseventytwo/eightbitsaxlounge-overlay@sha256:8cb7a0597c544d152012f3d8b9599dd9ab308435ec4787e8c52ec0541e1c29f2
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
