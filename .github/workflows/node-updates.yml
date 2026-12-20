@@ -52,7 +52,8 @@ jobs:
         run: |
           install -d -m 700 "$RUNNER_TEMP/age" "$RUNNER_TEMP/kube"
           printf '%s' "${{ secrets.SOPS_AGE_KEY }}" > "$RUNNER_TEMP/age/keys.txt"
-          printf '%s' "${{ secrets.KUBECONFIG }}"   > "$RUNNER_TEMP/kube/config"
+          # Not the KUBECONFIG secret: that one can only sync Argo CD apps.
+          printf '%s' "${{ secrets.NODE_UPDATES_KUBECONFIG }}" > "$RUNNER_TEMP/kube/config"
           chmod 600 "$RUNNER_TEMP/age/keys.txt" "$RUNNER_TEMP/kube/config"
 
       - name: Point make at the cert and the host's docker group

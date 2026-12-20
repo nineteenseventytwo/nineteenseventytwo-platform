@@ -1,0 +1,73 @@
+---
+# Credential for the weekly update round (.github/workflows/node-updates.yml,
+# ADR-0024), the NODE_UPDATES_KUBECONFIG repo secret. Exactly what
+# ops/node-maintenance.sh and ops/node-updates.sh call: cordon and drain
+# nodes, scale and annotate the shed workloads, and read what the health
+# check reads. Broad by nature (it can evict any pod and scale any
+# workload), but it cannot create, delete or read Secrets.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ci-node-updates
+  namespace: security
+---
+# A CI credential has to outlive TokenRequest tokens; see 41-ci-image-inventory.yaml.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ci-node-updates-token
+  namespace: security
+  annotations:
+    kubernetes.io/service-account.name: ci-node-updates
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ci-node-updates
+rules:
+  # order, boot ID, Ready, cordon/uncordon
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch", "patch"]
+  # drain, `wait --for=delete`, control-plane static pods
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/eviction"]
+    verbs: ["create"]
+  # drain looks up each pod's DaemonSet before ignoring it
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    verbs: ["get"]
+  # shed and restore: list, annotate, scale
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale", "statefulsets/scale"]
+    verbs: ["get", "patch", "update"]
+  # health check: volumes, then which pods should have AWS credentials
+  - apiGroups: ["longhorn.io"]
+    resources: ["volumes"]
+    verbs: ["get", "list"]
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["mutatingwebhookconfigurations"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ci-node-updates
+subjects:
+  - kind: ServiceAccount
+    name: ci-node-updates
+    namespace: security
+roleRef:
+  kind: ClusterRole
+  name: ci-node-updates
+  apiGroup: rbac.authorization.k8s.io
