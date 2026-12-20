@@ -92,7 +92,12 @@ healthy() {
   }
   log "every attached volume healthy, every federated pod has credentials"
 }
-quiet_check() { bash ops/node-maintenance.sh check >/dev/null 2>&1; }
+quiet_check() {
+  local out
+  out=$(bash ops/node-maintenance.sh check 2>&1) && return 0
+  log "not healthy yet: $(tail -n 2 <<<"$out" | tr '\n' ' ')"
+  return 1
+}
 
 # After the round, and again from the workflow if the round failed. A node
 # that is Ready but cordoned never went down (a failed drain or SSH step), so

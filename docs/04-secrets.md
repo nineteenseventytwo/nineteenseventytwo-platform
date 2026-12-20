@@ -145,6 +145,7 @@ minutes to maintain.
 | `ansible-workstation` SSH key | Workstations only, alongside `mark-workstation`; never in GitHub or git | Nothing anymore as a static entry — **retired from every node's `authorized_keys` 2026-08-28**. Unlike `ansible-console`, nothing currently signs a certificate over this keypair — see the open follow-up below | Moot until something re-adopts this keypair for cert signing; the file itself can be deleted once that's decided either way | No longer root-equivalent on its own, same as `ansible-console` above. |
 | Node host keys (`known_hosts`) | Committed at `ansible/files/known_hosts`, regenerated with `make known-hosts` | — | On node reimage | None — these are public keys. Committed rather than held as an Actions secret so `host_key_checking` stays meaningfully on without a credential to distribute. |
 | `KUBECONFIG` | Org Actions secret | `deploy-cluster.yml`'s Argo CD nudge-and-wait | On cluster rebuild, or immediately on suspicion — see [below](#replacing-the-kubeconfig-secret) | `ci-argocd-sync`'s Role: `get`/`list`/`patch` on `applications.argoproj.io` in the `argocd` namespace only. Not cluster-admin, and never was meant to be — `policy/40-ci-argocd-sync.yaml` is what actually enforces that now. |
+| `NODE_UPDATES_KUBECONFIG` | Repo Actions secret | `node-updates.yml`, the weekly update round | On cluster rebuild (it embeds the token and CA), or immediately on suspicion; see [below](#the-node_updates_kubeconfig-secret) | `ci-node-updates` (`policy/45-ci-node-updates.yaml`): cordon and drain any node, scale any Deployment or StatefulSet, evict any pod. Enough to take every workload down; no access to Secrets. |
 | etcd encryption key | `/etc/kubernetes/enc/` on `1972-master-1`, mode 0600 | Every Secret and ConfigMap in the cluster at rest | Manual rekey (rewrites every Secret and ConfigMap) — see [below](#etcd-encryption-key-backup-and-rotation) | Reads every cluster Secret from an etcd snapshot or a stolen SSD. **Back it up with the etcd snapshot, not instead of it — losing it makes every Secret unreadable.** |
 | Vault recovery keys | Password manager, split across two entries | `generate-root`, rekey | On personnel change | Full Vault takeover via root token generation. Not unseal keys — auto-unseal is KMS. |
 | AWS KMS keys (`sops`, `vault-unseal`) | AWS only. **No credential in the cluster** — pods assume a role via the cluster OIDC issuer ([06-aws-federation.md](06-aws-federation.md)) | Vault's seal; Argo CD's SOPS decryption | Key never; nothing else to rotate | Vault cannot unseal if the role is revoked. There is no long-lived key to leak — that is the point, and `DenyIAMUsersAndKeys` makes creating one impossible. |
@@ -322,3 +323,44 @@ actually swap it in:
    gh secret set KUBECONFIG --org nineteenseventytwo --body "$(cat /tmp/ci-argocd-sync.kubeconfig)"
    rm /tmp/ci-argocd-sync.kubeconfig
    ```
+
+### The NODE_UPDATES_KUBECONFIG secret
+
+The weekly update round's credential (ADR-0024). The `KUBECONFIG` secret
+can't be used: it can only sync Argo CD apps. Same shape as the steps above,
+with a different ServiceAccount and a repo secret. Once `platform-policy`
+has synced `policy/45-ci-node-updates.yaml`:
+
+```bash
+export KUBECONFIG=build/kubeconfig
+TOKEN=$(kubectl -n security get secret ci-node-updates-token -o jsonpath='{.data.token}' | base64 -d)
+CA_CERT=$(kubectl -n security get secret ci-node-updates-token -o jsonpath='{.data.ca\.crt}')
+API_SERVER=$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')
+
+umask 077
+cat > /tmp/ci-node-updates.kubeconfig <<EOF
+apiVersion: v1
+kind: Config
+clusters:
+  - name: nineteenseventytwo
+    cluster:
+      server: ${API_SERVER}
+      certificate-authority-data: ${CA_CERT}
+contexts:
+  - name: ci-node-updates
+    context:
+      cluster: nineteenseventytwo
+      user: ci-node-updates
+current-context: ci-node-updates
+users:
+  - name: ci-node-updates
+    user:
+      token: ${TOKEN}
+EOF
+
+gh secret set NODE_UPDATES_KUBECONFIG -R nineteenseventytwo/nineteenseventytwo-platform < /tmp/ci-node-updates.kubeconfig
+rm /tmp/ci-node-updates.kubeconfig
+```
+
+Then dispatch `node-updates` with `check_only` on. It reads the cluster with
+this credential and simulates apt on every node.
