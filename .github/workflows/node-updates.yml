@@ -1,0 +1,118 @@
+---
+name: node-updates
+
+# The weekly update round, "Applying node updates" in docs/07-runbooks.md:
+# shed, then each node in turn (workers first) drained, upgraded, rebooted
+# and waited for, then restore. ADR-0024 has the why; ops/node-updates.sh
+# has the steps.
+#
+# Sunday 04:00 Europe/London. GitHub's cron is UTC only, so both offsets are
+# scheduled and the `when` job keeps the one that is 04:00 in London today.
+# checkov:skip=CKV_GHA_7: check_only toggles a fixed, committed script, not what runs or from where. The real boundary is `environment: lab` below.
+on:
+  schedule:
+    - cron: "0 3 * * 0" # 04:00 BST
+    - cron: "0 4 * * 0" # 04:00 GMT
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: "Plumbing only: sign, SSH and apt in check mode. Nothing shed, drained or rebooted"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Shared with deploy-nodes: a converge must never run while nodes reboot.
+concurrency:
+  group: deploy-nodes
+  cancel-in-progress: false
+
+jobs:
+  when:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      run: ${{ steps.london.outputs.run }}
+    steps:
+      - name: Is it 04:00 in London?
+        id: london
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          offset=$(TZ=Europe/London date +%z)
+          case "$EVENT/$SCHEDULE/$offset" in
+            workflow_dispatch/*|"schedule/0 3 * * 0/+0100"|"schedule/0 4 * * 0/+0000") run=true ;;
+            *) run=false ;;
+          esac
+          echo "London is UTC$offset; run=$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  round:
+    needs: when
+    if: needs.when.outputs.run == 'true'
+    runs-on: [self-hosted, linux, arm64, lab-network]
+    environment: lab
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: read
+    env:
+      ANSIBLE_RUNNER: ghcr.io/${{ github.repository_owner }}/ansible-runner:stable
+      # deploy-nodes.yml explains this, SSH_CERT and DOCKER_GID (set below).
+      SSH_KEY: /home/mchellmer/.ssh/ansible-console
+      VAULT_ADDR: https://vault.eightbitsaxlounge.com
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Stage credentials
+        run: |
+          install -d -m 700 "$RUNNER_TEMP/age" "$RUNNER_TEMP/kube"
+          printf '%s' "${{ secrets.SOPS_AGE_KEY }}" > "$RUNNER_TEMP/age/keys.txt"
+          printf '%s' "${{ secrets.KUBECONFIG }}"   > "$RUNNER_TEMP/kube/config"
+          chmod 600 "$RUNNER_TEMP/age/keys.txt" "$RUNNER_TEMP/kube/config"
+
+      - name: Point make at the cert and the host's docker group
+        run: |
+          echo "SSH_CERT=$RUNNER_TEMP/ansible-console-cert.pub" >> "$GITHUB_ENV"
+          echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> "$GITHUB_ENV"
+
+      - name: Check the plumbing
+        if: inputs.check_only
+        run: make node-updates-check
+
+      - name: Update every node
+        id: round
+        if: ${{ !inputs.check_only }}
+        run: make node-updates
+
+      # Uncordons a node left Ready, and restores the shed workloads only if
+      # every node is Ready. Otherwise they stay at 0 for a person.
+      - name: Recover after a failed round
+        if: (failure() || cancelled()) && steps.round.outcome != 'skipped'
+        run: make node-updates-step STEP=finish
+
+      - name: Tell Slack
+        if: always() && !inputs.check_only
+        env:
+          OUTCOME: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ "$OUTCOME" = success ]; then
+            text="Weekly node updates: every node upgraded and rebooted, workloads restored."
+          else
+            text="Weekly node updates: ${OUTCOME}. Check whether the shed workloads came back: ${RUN_URL}"
+          fi
+          curl -sf -X POST -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg text "$text" '{text: $text}')" "$SLACK_WEBHOOK_URL"
+
+      - name: Shred the staged credentials
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/age" "$RUNNER_TEMP/kube" "$SSH_CERT"

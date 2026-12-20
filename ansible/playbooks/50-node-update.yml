@@ -1,0 +1,64 @@
+---
+# Update and reboot ONE cluster node: the SSH half of the weekly round
+# (ops/node-updates.sh, docs/07-runbooks.md "Applying node updates").
+#
+#   make node-update NODE=1972-worker-1         # after draining it
+#   make node-static-pods NODE=1972-master-1    # only if its static pods are stuck
+#
+# The reboot is handed to systemd and not waited for: the certificate this
+# run signed in with expires in 5 minutes, so nothing here reconnects. The
+# round watches the node's boot ID through the API instead.
+- name: Update and reboot one node
+  hosts: cluster
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Refuse anything but a single node
+      ansible.builtin.assert:
+        that: ansible_play_hosts_all | length == 1
+        fail_msg: "--limit to exactly one node; this reboots what it runs on"
+      run_once: true
+      tags: [always]
+
+    # upgrade=safe is `apt-get upgrade --with-new-pkgs`: the runbook's upgrade,
+    # plus the new packages a kernel update brings. kubelet, kubeadm, kubectl
+    # and containerd stay held (roles/kube_prereqs).
+    - name: Upgrade packages
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: safe
+        force_apt_get: true
+      tags: [update]
+
+    - name: Reboot in 5 seconds, after this connection has closed
+      ansible.builtin.command: systemd-run --on-active=5s /bin/systemctl reboot
+      changed_when: true
+      when: not ansible_check_mode
+      tags: [update]
+
+# docs/07-runbooks.md, "Control plane static pods stuck after a node reboot":
+# a restart reuses containerd's stale name reservation; moving the manifests
+# out and back makes kubelet delete and recreate the pods.
+- name: Recreate stuck control-plane static pods
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  tags: [never, static-pods]
+  vars:
+    stuck_pods: [kube-controller-manager, kube-scheduler]
+  tasks:
+    - name: Move the manifests out of kubelet's sight
+      ansible.builtin.command: mv /etc/kubernetes/manifests/{{ item }}.yaml /tmp/{{ item }}.yaml
+      args:
+        removes: /etc/kubernetes/manifests/{{ item }}.yaml
+      loop: "{{ stuck_pods }}"
+
+    - name: Give kubelet time to delete the pods
+      ansible.builtin.pause:
+        seconds: 10
+
+    - name: Put them back
+      ansible.builtin.command: mv /tmp/{{ item }}.yaml /etc/kubernetes/manifests/{{ item }}.yaml
+      args:
+        removes: /tmp/{{ item }}.yaml
+      loop: "{{ stuck_pods }}"
