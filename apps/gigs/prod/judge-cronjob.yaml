@@ -10,6 +10,9 @@
 # Re-run by hand once the PC is up:
 #   kubectl -n gigs-prod create job --from=cronjob/gig-judge gig-judge-manual
 #
+# The PC is woken through OPNsense's Wake-on-LAN API first (pc-wol's key,
+# judge-opnsense-*.yaml), so the run works whether it is awake or asleep.
+#
 # The image is built and scanned by nineteenseventytwo-web's judge-image.yml,
 # which prints the digest to pin here.
 ---
@@ -56,7 +59,7 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: judge
-              image: ghcr.io/nineteenseventytwo/gig-judge@sha256:ad3287a6a3e8cb6910e4b6e551ec19511eb79d5636fea68032f18362148ced88 # 0.3.2, web 287fe4c
+              image: ghcr.io/nineteenseventytwo/gig-judge@sha256:PENDING-pin-0.4.0-from-judge-image-run
               args:
                 - --events
                 - https://sev.eightbitsaxlounge.com/events.json
@@ -77,11 +80,20 @@ spec:
                 # judge then only works if the PC is already up.
                 - name: WAKE_MAC
                   value: "a8:a1:59:77:91:74"
-                # VLAN 20's directed broadcast. Whether it leaves a pod's
-                # network namespace as an Ethernet broadcast is the open
-                # question dev exists to answer (ADR-0023).
-                - name: WAKE_BROADCAST
-                  value: 192.168.20.255
+                # The wake goes through OPNsense (ADR-0023): a broadcast from
+                # a pod never reaches the PC. pc-wol's key can only wake.
+                - name: OPNSENSE_URL
+                  value: https://192.168.20.1
+                - name: OPNSENSE_WOL_INTERFACE
+                  value: opt1
+                - name: OPNSENSE_CA
+                  value: /etc/opnsense/ca.pem
+                - name: OPNSENSE_KEY
+                  valueFrom:
+                    secretKeyRef: {name: opnsense-wol, key: key}
+                - name: OPNSENSE_SECRET
+                  valueFrom:
+                    secretKeyRef: {name: opnsense-wol, key: secret}
                 # Where the verdicts go once judged. The role can write only
                 # this key; AWS_ROLE_ARN and the token file come from the
                 # webhook, AWS_REGION from both it and here.
@@ -103,6 +115,10 @@ spec:
                 capabilities: {drop: [ALL]}
               volumeMounts:
                 - {name: out, mountPath: /out}
+                - {name: opnsense-ca, mountPath: /etc/opnsense, readOnly: true}
           volumes:
             - name: out
               emptyDir: {sizeLimit: 16Mi}
+            - name: opnsense-ca
+              configMap:
+                name: opnsense-web-ca
